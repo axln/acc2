@@ -6,7 +6,12 @@
 	import CloseIcon from '~/components/icons/CloseIcon.svelte';
 	import Line, { type ReportLine } from './Line.svelte';
 	import { getTransactions } from '~/lib/db';
-	import { formatAmount, formatTimestamp, getCurrencyRate } from '~/lib/utils';
+	import {
+		formatAmount,
+		formatTimestamp,
+		getCurrencyRate,
+		getLocalCustomISODateString
+	} from '~/lib/utils';
 	import { useStore } from '~/lib/store';
 	import { TransactionKind } from '~/lib/enum';
 
@@ -20,6 +25,36 @@
 		`${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}`
 	);
 
+	let custom = $state(false);
+	let from = $state('');
+	let to = $state('');
+
+	// [start, end) in local time, or null while the input is incomplete or reversed
+	const range = $derived.by(() => {
+		let start: Date;
+		let end: Date;
+		if (custom) {
+			// without a time part, a date string would be parsed as UTC
+			start = new Date(`${from}T00:00`);
+			end = new Date(`${to}T00:00`);
+			end.setDate(end.getDate() + 1); // the "To" day is included
+		} else {
+			const [year, month] = monthYear.split('-').map(Number);
+			start = new Date(year, month - 1, 1);
+			end = new Date(year, month, 1);
+		}
+		return start < end ? { start: start.getTime(), end: end.getTime() } : null;
+	});
+
+	function setCustom(value: boolean) {
+		// start from the chosen month's first and last day
+		if (value && !custom && range) {
+			from = getLocalCustomISODateString(new Date(range.start)).slice(0, 10);
+			to = getLocalCustomISODateString(new Date(range.end - 1)).slice(0, 10);
+		}
+		custom = value;
+	}
+
 	let displayDocs = $state<TransactionDoc[] | null>(null);
 
 	onMount(() => {
@@ -29,11 +64,11 @@
 	});
 
 	const reportPromise = $derived.by(async () => {
-		const [year, month] = monthYear.split('-');
-		const start = new Date(parseInt(year), parseInt(month) - 1, 1).getTime();
-		const end = new Date(parseInt(year), parseInt(month), 1).getTime();
+		if (!range) {
+			return null;
+		}
 
-		const transactionDocs = await getTransactions(start, end);
+		const transactionDocs = await getTransactions(range.start, range.end);
 		const report = aggregateByCategory(
 			transactionDocs.filter((d) => d.kind !== TransactionKind.Transfer)
 		);
@@ -158,22 +193,59 @@
 
 <Header title="Report" subtitle="Amounts in {$baseCurrencyCode}" returnPath="#/" />
 
-<div class="px-4 pt-4">
-	<InputBox class="w-full" type="month" bind:value={monthYear} />
+<div class="space-y-3 px-4 pt-4">
+	<div class="flex select-none gap-1 rounded-xl bg-fg/[0.06] p-1">
+		{#each [false, true] as value}
+			<button
+				type="button"
+				class={[
+					'flex-1 rounded-lg py-2 text-base font-medium transition-colors',
+					custom === value ? 'bg-surface font-semibold text-primary shadow-sm' : 'text-muted'
+				]}
+				aria-pressed={custom === value}
+				onclick={() => setCustom(value)}
+			>
+				{value ? 'Custom' : 'Month'}
+			</button>
+		{/each}
+	</div>
+
+	{#if custom}
+		<div class="flex gap-3">
+			<label class="min-w-0 flex-1 text-sm text-muted">
+				From
+				<InputBox class="mt-1 w-full" type="date" bind:value={from} />
+			</label>
+			<label class="min-w-0 flex-1 text-sm text-muted">
+				To
+				<InputBox class="mt-1 w-full" type="date" bind:value={to} />
+			</label>
+		</div>
+	{:else}
+		<InputBox class="w-full" type="month" bind:value={monthYear} />
+	{/if}
 </div>
 
+{#if !range}
+	<p class="px-4 py-6 text-center text-muted">
+		{custom ? 'Choose a start date that is not after the end date' : 'Choose a month'}
+	</p>
+{/if}
+
 {#await reportPromise then report}
-	<div class="pb-6">
-		<Line
-			line={splitBySign(report)}
-			header
-			currencyCode={$baseCurrencyCode}
-			ondocs={(docs) => {
-				displayDocs = docs;
-				document.documentElement.style.setProperty('overflow', 'hidden');
-			}}
-		/>
-	</div>
+	{#if report}
+		<div class="pb-6">
+			<Line
+				line={splitBySign(report)}
+				header
+				currencyCode={$baseCurrencyCode}
+				ondocs={(docs) => {
+					displayDocs = docs;
+					document.documentElement.style.setProperty('overflow', 'hidden');
+				}}
+			/>
+		</div>
+	{/if}
 {/await}
 
 {#if displayDocs}

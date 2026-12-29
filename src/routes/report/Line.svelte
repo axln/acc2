@@ -43,7 +43,7 @@
 				{#if subline.sorted.length > 0}
 					<Line line={subline} {currencyCode} {ondocs} />
 				{:else}
-					<p class="px-4 py-4 text-center text-muted">Nothing this month</p>
+					<p class="px-4 py-4 text-center text-muted">Nothing in this period</p>
 				{/if}
 			</div>
 		</section>

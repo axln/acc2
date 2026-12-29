@@ -77,7 +77,7 @@ export function getLocalCustomISODateString(date: Date) {
 	const offset = date.getTimezoneOffset() * 60000; // Convert to milliseconds
 	const localTime = new Date(date.getTime() - offset);
 
-	const year = localTime.getFullYear();
+	const year = localTime.getUTCFullYear();
 	const month = String(localTime.getUTCMonth() + 1).padStart(2, '0');
 	const day = String(localTime.getUTCDate()).padStart(2, '0');
 	const hours = String(localTime.getUTCHours()).padStart(2, '0');
@@ -117,7 +117,7 @@ export function formatTimestamp(timestamp: number) {
 	const offset = date.getTimezoneOffset() * 60000; // Convert to milliseconds
 	const localTime = new Date(date.getTime() - offset);
 
-	const year = localTime.getFullYear();
+	const year = localTime.getUTCFullYear();
 	const month = String(localTime.getUTCMonth() + 1).padStart(2, '0');
 	const day = String(localTime.getUTCDate()).padStart(2, '0');
 	const hours = String(localTime.getUTCHours()).padStart(2, '0');
